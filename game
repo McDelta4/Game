@@ -1,0 +1,60 @@
+#include <iostream>
+using namespace std;
+
+//item class
+
+//battle item inh from item
+
+//melee weapon class inh from battle item
+//classes for all melee weapons inh from melee weapon (sword, axe, hammer etc.)
+//ranged weapon class inh from battle item
+//classes for all ranged weapons inh from ranged weapon (bow, crossbow, shuriken etc.)
+//utility item class inh from item (potion, pocket sand, bolas etc.)
+
+
+
+//creature class
+
+//enemy class inh from creature
+
+//player class inh from creature
+
+
+
+//function for dealing damage
+//function for healing
+//function for changing stats
+
+//function for turn
+
+//function for randomizing and prezenting rewards
+
+
+
+//main
+
+//menu with play/quit
+
+//select from 3 random weapons to start
+
+//fight loop
+
+//check if player is dead
+//if player not frozen and not stunned start turn, use turn function
+//await for players choice of attack/heal/buff/nerf
+//use propoer function
+//we check if enemies are dead, 
+//we check if that enemy is frozen/stunned
+//enemies have random inputs. maybe barbarians more likely to attack, while witches more likely to nerf player etc.
+//we use the proper function
+//loop and go back as long as either all enemies die, or player dies
+
+
+//if fight ended and player dead, it means he lost so back to menu
+
+//if fight ended and player alive, reward function
+//player chooses rewards, and goes to the next enemy room. round counter increases
+
+//when round counter reaches set number (lets say 9) the next room, so 10 will have a boss, and after beating him player wins the game
+//we can keep track of total hp lost by the player, or total combat turns taken by him, to display at the end, so he can try to beat his score
+//end
