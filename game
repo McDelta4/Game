@@ -1,60 +1,190 @@
 #include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+#include <stdexcept>
+#include <limits>
+
 using namespace std;
 
-//item class
+class InvalidInputException : public runtime_error {
+public:
+    InvalidInputException(string msg) : runtime_error(msg) {}
+};
 
-//battle item inh from item
+class Creature {
+protected:
+    string name;
+    int hp;
+    int maxHp;
+    bool isStunned = false;
+    bool isFrozen = false;
 
-//melee weapon class inh from battle item
-//classes for all melee weapons inh from melee weapon (sword, axe, hammer etc.)
-//ranged weapon class inh from battle item
-//classes for all ranged weapons inh from ranged weapon (bow, crossbow, shuriken etc.)
-//utility item class inh from item (potion, pocket sand, bolas etc.)
+public:
+    Creature(string n, int mHp) : name(n), hp(mHp), maxHp(mHp) {}
+    virtual ~Creature() = default;
 
+    virtual void takeTurn(Creature& target) = 0; 
 
+    void takeDamage(int amount) {
+        hp -= amount;
+        if (hp < 0) hp = 0;
+    }
 
-//creature class
+    void heal(int amount) {
+        hp += amount;
+        if (hp > maxHp) hp = maxHp;
+    }
 
-//enemy class inh from creature
+    bool isAlive() const { return hp > 0; }
+    string getName() const { return name; }
+    int getHp() const { return hp; }
+    void setStunned(bool s) { isStunned = s; }
+    void setFrozen(bool f) { isFrozen = f; }
+};
 
-//player class inh from creature
+class Item;
 
+class Player : public Creature {
+private:
+    vector<unique_ptr<Item>> playerItems;
 
+public:
+    Player(string n, int mHp) : Creature(n, mHp) {}
 
-//function for dealing damage
-//function for healing
-//function for changing stats
+    void takeTurn(Creature& target) override {
 
-//function for turn
+    }
 
-//function for randomizing and prezenting rewards
+    void addItem(unique_ptr<Item> item) {
+        playerItems.push_back(move(item));
+    }
+};
 
+class Enemy : public Creature {
+private:
+    int damage;
+    bool isBoss;
 
+public:
+    Enemy(string n, int mHp, int dmg, bool boss = false)
+        : Creature(n, mHp), damage(dmg), isBoss(boss) {}
 
-//main
+    void takeTurn(Creature& target) override {
+    
+    }
+};
 
-//menu with play/quit
+class Item {
+protected:
+    string name;
+    string description;
 
-//select from 3 random weapons to start
+public:
+    Item(string n, string desc) : name(n), description(desc) {}
+    virtual ~Item() = default;
 
-//fight loop
+    virtual void use(Creature& user, Creature& target) = 0;
+    string getDescription() const { return name + " (" + description + ")"; }
+};
 
-//check if player is dead
-//if player not frozen and not stunned start turn, use turn function
-//await for players choice of attack/heal/buff/nerf
-//use propoer function
-//we check if enemies are dead, 
-//we check if that enemy is frozen/stunned
-//enemies have random inputs. maybe barbarians more likely to attack, while witches more likely to nerf player etc.
-//we use the proper function
-//loop and go back as long as either all enemies die, or player dies
+class BattleItem : public Item {
+protected:
+    int baseDamage;
 
+public:
+    BattleItem(string n, string desc, int dmg) : Item(n, desc), baseDamage(dmg) {}
+};
 
-//if fight ended and player dead, it means he lost so back to menu
+class MeleeWeapon : public BattleItem {
+private:
+    bool stuns;
+public:
+    MeleeWeapon(string n, string desc, int dmg, bool stun = false)
+        : BattleItem(n, desc, dmg), stuns(stun) {}
 
-//if fight ended and player alive, reward function
-//player chooses rewards, and goes to the next enemy room. round counter increases
+    void use(Creature& user, Creature& target) override {
+        target.takeDamage(baseDamage);
+        if (stuns) target.setStunned(true);
+    }
+};
 
-//when round counter reaches set number (lets say 9) the next room, so 10 will have a boss, and after beating him player wins the game
-//we can keep track of total hp lost by the player, or total combat turns taken by him, to display at the end, so he can try to beat his score
-//end
+class RangedWeapon : public BattleItem {
+public:
+    RangedWeapon(string n, string desc, int dmg) : BattleItem(n, desc, dmg) {}
+
+    void use(Creature& user, Creature& target) override {
+        target.takeDamage(baseDamage);
+    }
+};
+
+class UtilityItem : public Item {
+private:
+    int healAmount;
+public:
+    UtilityItem(string n, string desc, int heal) : Item(n, desc), healAmount(heal) {}
+
+    void use(Creature& user, Creature& target) override {
+        user.heal(healAmount);
+    }
+};
+
+class Game {
+private:
+    unique_ptr<Player> player;
+    vector<unique_ptr<Enemy>> currentEnemies;
+    int round = 1;
+    int getValidatedInput(int min, int max) {
+        int choice;
+        cout << "> ";
+        if (!(cin >> choice)) {
+            cin.clear();
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            throw InvalidInputException("Type a number, not a letter!");
+        }
+        if (choice < min || choice > max) {
+            throw InvalidInputException("Type a number from " + to_string(min) + " to " + to_string(max) + "!");
+        }
+        return choice;
+    }
+
+    void startNewRun() {
+        cout << "\n--- RUN START (Round " << round << ") ---\n";
+        string heroName;
+        cout << "Enter your hero's name: ";
+        getline(cin >> ws, heroName);
+        player = make_unique<Player>(heroName, 100);
+        cout << "Character created: " << player->getName() << " (HP: " << player->getHp() << ")\n";
+        cout << "(Fight system to be implemented)\n";
+    }
+
+public:
+    void runMenu() {
+        bool running = true;
+        while (running) {
+            cout << "\n=== CONSOLE ARENA ===\n";
+            cout << "1. Play\n";
+            cout << "2. Quit\n";
+
+            try {
+                int choice = getValidatedInput(1, 2);
+                if (choice == 1) {
+                    startNewRun();
+                }
+                else {
+                    cout << "Closing the game...\n";
+                    running = false;
+                }
+            }
+            catch (const InvalidInputException& e) {
+                cout << "[ERROR] " << e.what() << "\n";
+            }
+        }
+    }
+};
+
+int main() {
+    Game game;
+    game.runMenu();
+    return 0;
+}
