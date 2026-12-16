@@ -4,6 +4,8 @@
 #include <memory>
 #include <stdexcept>
 #include <limits>
+#include <cstdlib>
+#include <ctime>
 
 using namespace std;
 
@@ -24,7 +26,7 @@ public:
     Creature(string n, int mHp) : name(n), hp(mHp), maxHp(mHp) {}
     virtual ~Creature() = default;
 
-    virtual void takeTurn(Creature& target) = 0; 
+    virtual void takeTurn(Creature& target) = 0;
 
     void takeDamage(int amount) {
         hp -= amount;
@@ -39,40 +41,13 @@ public:
     bool isAlive() const { return hp > 0; }
     string getName() const { return name; }
     int getHp() const { return hp; }
+    int getMaxHp() const { return maxHp; }
+
+    bool getStunned() const { return isStunned; }
     void setStunned(bool s) { isStunned = s; }
+
+    bool getFrozen() const { return isFrozen; }
     void setFrozen(bool f) { isFrozen = f; }
-};
-
-class Item;
-
-class Player : public Creature {
-private:
-    vector<unique_ptr<Item>> playerItems;
-
-public:
-    Player(string n, int mHp) : Creature(n, mHp) {}
-
-    void takeTurn(Creature& target) override {
-
-    }
-
-    void addItem(unique_ptr<Item> item) {
-        playerItems.push_back(move(item));
-    }
-};
-
-class Enemy : public Creature {
-private:
-    int damage;
-    bool isBoss;
-
-public:
-    Enemy(string n, int mHp, int dmg, bool boss = false)
-        : Creature(n, mHp), damage(dmg), isBoss(boss) {}
-
-    void takeTurn(Creature& target) override {
-    
-    }
 };
 
 class Item {
@@ -104,17 +79,29 @@ public:
         : BattleItem(n, desc, dmg), stuns(stun) {}
 
     void use(Creature& user, Creature& target) override {
+        cout << user.getName() << " hits " << target.getName() << " with " << name << " for " << baseDamage << " DMG!\n";
         target.takeDamage(baseDamage);
-        if (stuns) target.setStunned(true);
+        if (stuns) {
+            target.setStunned(true);
+            cout << target.getName() << " is STUNNED!\n";
+        }
     }
 };
 
 class RangedWeapon : public BattleItem {
+private:
+    bool freezes;
 public:
-    RangedWeapon(string n, string desc, int dmg) : BattleItem(n, desc, dmg) {}
+    RangedWeapon(string n, string desc, int dmg, bool freeze = false)
+        : BattleItem(n, desc, dmg), freezes(freeze) {}
 
     void use(Creature& user, Creature& target) override {
+        cout << user.getName() << " shoots " << target.getName() << " with " << name << " for " << baseDamage << " DMG!\n";
         target.takeDamage(baseDamage);
+        if (freezes) {
+            target.setFrozen(true);
+            cout << target.getName() << " is FROZEN!\n";
+        }
     }
 };
 
@@ -125,7 +112,98 @@ public:
     UtilityItem(string n, string desc, int heal) : Item(n, desc), healAmount(heal) {}
 
     void use(Creature& user, Creature& target) override {
+        cout << user.getName() << " uses " << name << " and heals " << healAmount << " HP!\n";
         user.heal(healAmount);
+    }
+};
+
+class Player : public Creature {
+private:
+    vector<unique_ptr<Item>> playerItems;
+
+    int askItemChoice() {
+        int choice;
+        cout << "> ";
+        if (!(cin >> choice)) {
+            cin.clear();
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            throw InvalidInputException("Type a number, not a letter!");
+        }
+        if (choice < 1 || choice > static_cast<int>(playerItems.size())) {
+            throw InvalidInputException("Type a number from 1 to " + to_string(playerItems.size()) + "!");
+        }
+        return choice;
+    }
+
+public:
+    Player(string n, int mHp) : Creature(n, mHp) {}
+
+    void addItem(unique_ptr<Item> item) {
+        playerItems.push_back(move(item));
+    }
+
+    void takeTurn(Creature& target) override {
+        if (isStunned || isFrozen) {
+            cout << name << " skips turn (stunned/frozen)!\n";
+            isStunned = false;
+            isFrozen = false;
+            return;
+        }
+
+        cout << "\n--- YOUR TURN ---\n";
+        for (size_t i = 0; i < playerItems.size(); ++i) {
+            cout << (i + 1) << ". " << playerItems[i]->getDescription() << "\n";
+        }
+
+        while (true) {
+            try {
+                int choice = askItemChoice();
+                playerItems[choice - 1]->use(*this, target);
+                break;
+            }
+            catch (const InvalidInputException& e) {
+                cout << "[ERROR] " << e.what() << "\n";
+            }
+        }
+    }
+};
+
+class Enemy : public Creature {
+private:
+    int damage;
+    bool isBoss;
+
+public:
+    Enemy(string n, int mHp, int dmg, bool boss = false)
+        : Creature(n, mHp), damage(dmg), isBoss(boss) {}
+
+    void takeTurn(Creature& target) override {
+        if (isStunned || isFrozen) {
+            cout << name << " skips turn (stunned/frozen)!\n";
+            isStunned = false;
+            isFrozen = false;
+            return;
+        }
+
+        // Proste losowanie wazne (0..99):
+        // 0..69 (70%) -> zwykly atak
+        // 70..89 (20%) -> mocniejszy atak (x1.5)
+        // 90..99 (10%) -> proba ogluszenia gracza
+        int roll = rand() % 100;
+        if (roll < 70) {
+            cout << name << " attacks " << target.getName() << " for " << damage << " DMG!\n";
+            target.takeDamage(damage);
+        }
+        else if (roll < 90) {
+            int heavyDmg = damage + (damage / 2);
+            cout << name << " uses HEAVY HIT on " << target.getName() << " for " << heavyDmg << " DMG!\n";
+            target.takeDamage(heavyDmg);
+        }
+        else {
+            cout << name << " hits " << target.getName() << " for " << damage << " DMG and STUNS them!\n";
+            target.takeDamage(damage);
+            target.setStunned(true);
+        }
     }
 };
 
@@ -134,6 +212,7 @@ private:
     unique_ptr<Player> player;
     vector<unique_ptr<Enemy>> currentEnemies;
     int round = 1;
+
     int getValidatedInput(int min, int max) {
         int choice;
         cout << "> ";
@@ -148,14 +227,48 @@ private:
         return choice;
     }
 
+    void combatLoop() {
+        Enemy& enemy = *currentEnemies[0];
+        cout << "\n=== FIGHT: " << enemy.getName() << " (" << enemy.getHp() << " HP) ===\n";
+
+        while (player->isAlive() && enemy.isAlive()) {
+            cout << "\n[" << player->getName() << ": " << player->getHp() << "/" << player->getMaxHp() << " HP]"
+                << " vs "
+                << "[" << enemy.getName() << ": " << enemy.getHp() << "/" << enemy.getMaxHp() << " HP]\n";
+
+            player->takeTurn(enemy);
+
+            if (enemy.isAlive()) {
+                cout << "--- ENEMY TURN ---\n";
+                enemy.takeTurn(*player);
+            }
+        }
+
+        if (player->isAlive()) {
+            cout << "\nYou won the fight!\n";
+        }
+        else {
+            cout << "\nYou lost!\n";
+        }
+    }
+
     void startNewRun() {
+        round = 1;
         cout << "\n--- RUN START (Round " << round << ") ---\n";
         string heroName;
         cout << "Enter your hero's name: ";
         getline(cin >> ws, heroName);
+
         player = make_unique<Player>(heroName, 100);
-        cout << "Character created: " << player->getName() << " (HP: " << player->getHp() << ")\n";
-        cout << "(Fight system to be implemented)\n";
+        player->addItem(make_unique<MeleeWeapon>("Sword", "15 DMG", 15, false));
+        player->addItem(make_unique<MeleeWeapon>("Hammer", "8 DMG + Stun", 8, true));
+        player->addItem(make_unique<RangedWeapon>("Frost Bow", "10 DMG + Freeze", 10, true));
+        player->addItem(make_unique<UtilityItem>("Potion", "Heal 20 HP", 20));
+
+        currentEnemies.clear();
+        currentEnemies.push_back(make_unique<Enemy>("Goblin", 45, 10, false));
+
+        combatLoop();
     }
 
 public:
@@ -184,6 +297,7 @@ public:
 };
 
 int main() {
+    srand(static_cast<unsigned int>(time(nullptr)));
     Game game;
     game.runMenu();
     return 0;
